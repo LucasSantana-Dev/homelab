@@ -239,8 +239,18 @@ def _resolve_base(tmp_path, gh_out, base_arg="main"):
 
 def test_review_diffs_against_the_prs_own_base(tmp_path):
     # A manual run passes the workflow default 'main'; the PR targets release.
-    assert _resolve_base(tmp_path, "abc123 release") == "abc123 release"
+    assert _resolve_base(tmp_path, "abc123 release false") == "abc123 release"
 
 
 def test_unsafe_pr_base_keeps_the_given_one(tmp_path):
-    assert _resolve_base(tmp_path, "abc123 a..b") == "abc123 main"
+    assert _resolve_base(tmp_path, "abc123 a..b false") == "abc123 main"
+
+
+def test_fork_pr_is_not_reviewed(tmp_path):
+    # A manual dispatch skips the workflow's same-repo condition; the script
+    # still refuses a PR whose head lives in another repository.
+    assert _resolve_base(tmp_path, "abc123 release true") == ""
+
+
+def test_pr_of_unknown_origin_is_not_reviewed(tmp_path):
+    assert _resolve_base(tmp_path, "abc123 release") == ""

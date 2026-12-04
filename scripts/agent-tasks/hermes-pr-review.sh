@@ -43,11 +43,19 @@ fi
 # Use the PR HEAD SHA (what we actually review below), NOT `git rev-parse HEAD` —
 # on pull_request events the checkout is the ephemeral refs/pull/N/merge commit,
 # so its SHA changes with the base and never matches the reviewed head (#310).
-PR_INFO=$(timeout 60 gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid,baseRefName \
-  --jq '.headRefOid + " " + .baseRefName' 2>/dev/null) \
+PR_INFO=$(timeout 60 gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid,baseRefName,isCrossRepository \
+  --jq '.headRefOid + " " + .baseRefName + " " + (.isCrossRepository | tostring)' 2>/dev/null) \
   || { log "WARN: gh failed resolving PR head SHA — skipping review"; exit 0; }
-read -r HEAD_SHA PR_BASE <<<"$PR_INFO" || true
+read -r HEAD_SHA PR_BASE CROSS_REPO <<<"$PR_INFO" || true
 if [ -z "$HEAD_SHA" ]; then log "WARN: empty PR head SHA — skipping review"; exit 0; fi
+# The review checks the PR out on agent-box and runs claude inside it, so the
+# PR's own project files are in play. Only branches of this repository are
+# reviewed: a fork PR is refused here too, whatever triggered the run (a manual
+# dispatch bypasses the workflow's same-repo condition).
+if [ "$CROSS_REPO" != "false" ]; then
+    log "PR #$PR_NUMBER comes from a fork (or its origin is unknown): skipping review"
+    exit 0
+fi
 # Diff against the PR's own base: a manual run passes the workflow's 'main'
 # default, while PRs here target release.
 if [[ "$PR_BASE" =~ ^[A-Za-z0-9._/-]+$ && "$PR_BASE" != *".."* ]]; then
