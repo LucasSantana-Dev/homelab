@@ -26,6 +26,11 @@ services:
       # Cards are regenerated once a day by the profile repo's workflow, so
       # anything shorter than that just burns GitHub API quota.
       CACHE_SECONDS: "86400"
+      # Only our own cards are served. stats.home skips the X-Stats-Key gate,
+      # so without this anyone on the LAN could spend PAT_1 on any username
+      # and read counts from the private repos it can see. Case-sensitive:
+      # must match github.repository_owner in the profile workflow.
+      WHITELIST: LucasSantana-Dev
       # Silences turbo's build-time warning about env vars absent from
       # turbo.json, which is not meaningful for this deployment.
       TURBO_PLATFORM_ENV_DISABLED: "true"
