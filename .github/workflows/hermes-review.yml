@@ -26,8 +26,9 @@ jobs:
     # code on the homelab host. Only run for same-repo (internal) PRs and manual
     # dispatch; never for forks.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     timeout-minutes: 10
     # Only one review per PR at a time
     concurrency:
