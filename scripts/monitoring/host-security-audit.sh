@@ -128,6 +128,21 @@ scan() {
   return $rc
 }
 
+# One retry: the first scan of a run can fail while the CVE database
+# downloads. No retry after a SIGKILL (exit 137, most likely the memory cap):
+# the same cap would kill it again.
+scan_with_retry() {
+  local out rc
+  out=$(scan "$1") && { printf '%s' "$out"; return 0; }
+  rc=$?
+  if [ "$rc" -eq 137 ]; then
+    echo "$2: trivy killed (137, likely OOM at $TRIVY_MEMORY)" >> "$errors"
+    return 1
+  fi
+  sleep "$SCAN_PAUSE_SECONDS"
+  scan "$1"
+}
+
 first_scan=1
 for pair in $IMAGE_PAIRS; do
   [ "$first_scan" = 1 ] || sleep "$SCAN_PAUSE_SECONDS"
@@ -136,9 +151,7 @@ for pair in $IMAGE_PAIRS; do
   img="${pair#*|}"
   [ -n "$img" ] || img="$id"
   label=${img//\"/}
-  # One retry: the first scan of a run can fail while the CVE database downloads.
-  # No retry after an OOM kill (exit 137): the same cap would kill it again.
-  if { json=$(scan "$id") || { rc=$?; [ "$rc" -ne 137 ] || { echo "$img: trivy OOM-killed at $TRIVY_MEMORY" >> "$errors"; false; }; } && { sleep "$SCAN_PAUSE_SECONDS"; json=$(scan "$id"); }; } &&
+  if json=$(scan_with_retry "$id" "$img") &&
     counts=$(printf '%s' "$json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
