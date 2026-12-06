@@ -5,6 +5,16 @@ All notable changes to Luk's Homelab will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.1](https://github.com/LucasSantana-Dev/homelab/compare/v2.14.0...v2.14.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **agent-box:** narrow secrets key, authenticate /wud-classify, fix guard hooks ([#533](https://github.com/LucasSantana-Dev/homelab/issues/533)) ([f3fb77f](https://github.com/LucasSantana-Dev/homelab/commit/f3fb77f24382a2a33ef4ef69d128565b80bb2fff))
+* **network:** move homelab static IP to .250, outside the DHCP pool ([#460](https://github.com/LucasSantana-Dev/homelab/issues/460)) ([4629606](https://github.com/LucasSantana-Dev/homelab/commit/4629606c8ad80158a8bddd3c5d4701718e5766c2))
+* **security:** cap Trivy CPU and memory in the weekly host audit ([#559](https://github.com/LucasSantana-Dev/homelab/issues/559)) ([31ffc0e](https://github.com/LucasSantana-Dev/homelab/commit/31ffc0e9d498a45135029fce1d55b0fede43f4fc))
+* **security:** no swap for Trivy, 3g cap, no retry after a kill ([#561](https://github.com/LucasSantana-Dev/homelab/issues/561)) ([9d1be03](https://github.com/LucasSantana-Dev/homelab/commit/9d1be035678ed12aee66fc56622a9a1da7e22b12))
+
 ## [Unreleased]
 
 ## [2.14.0] - 2026-09-27
