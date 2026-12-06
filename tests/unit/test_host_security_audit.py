@@ -152,7 +152,7 @@ def test_trivy_is_capped(tmp_path):
     assert run_calls
     for call in run_calls:
         assert "--cpus 1 " in call
-        assert "--memory 2g --memory-swap 2g " in call
+        assert "--memory 3g --memory-swap 3g " in call
         assert "--cpu-shares 128 " in call
 
 
