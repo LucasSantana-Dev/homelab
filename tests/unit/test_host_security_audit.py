@@ -163,7 +163,9 @@ def test_trivy_limits_override(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     run_calls = _run_calls(call_log)
     assert run_calls
-    assert all("--cpus 0.5 " in c and "--memory 1g --memory-swap 1g " in c for c in run_calls)
+    assert all(
+        "--cpus 0.5 " in c and "--memory 1g --memory-swap 1g " in c for c in run_calls
+    )
 
 
 def test_oom_kill_is_not_retried(tmp_path):
@@ -172,9 +174,10 @@ def test_oom_kill_is_not_retried(tmp_path):
     # Two images, one run each: no retry after exit 137.
     assert len(_run_calls(call_log)) == 2
     assert "likely OOM" in (report_dir / "trivy-errors.log").read_text()
-    assert 'host_image_scan_ok{image="repo/a:latest"} 0' in (
-        textfile_dir / "host-security-audit.prom"
-    ).read_text()
+    assert (
+        'host_image_scan_ok{image="repo/a:latest"} 0'
+        in (textfile_dir / "host-security-audit.prom").read_text()
+    )
 
 
 def test_other_failures_are_retried(tmp_path):
