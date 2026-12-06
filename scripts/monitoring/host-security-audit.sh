@@ -137,7 +137,8 @@ for pair in $IMAGE_PAIRS; do
   [ -n "$img" ] || img="$id"
   label=${img//\"/}
   # One retry: the first scan of a run can fail while the CVE database downloads.
-  if { json=$(scan "$id") || { sleep "$SCAN_PAUSE_SECONDS"; json=$(scan "$id"); }; } &&
+  # No retry after an OOM kill (exit 137): the same cap would kill it again.
+  if { json=$(scan "$id") || { rc=$?; [ "$rc" -ne 137 ] || { echo "$img: trivy OOM-killed at $TRIVY_MEMORY" >> "$errors"; false; }; } && { sleep "$SCAN_PAUSE_SECONDS"; json=$(scan "$id"); }; } &&
     counts=$(printf '%s' "$json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
