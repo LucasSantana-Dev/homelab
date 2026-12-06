@@ -33,6 +33,18 @@ REPORT_DIR="${REPORT_DIR:-/var/log/homelab/security}"
 SCAN_TMP="${SCAN_TMP:-/var/tmp}"
 TRIVY_IMAGE="${TRIVY_IMAGE:-aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969}"
 METRIC_FILE="${TEXTFILE_DIR}/host-security-audit.prom"
+# Trivy runs in its own container, outside this unit's Nice/IOSchedulingClass,
+# so the scan is capped here. Uncapped, the 2026-12-06 run (2.4 GB peak, a
+# `docker save` of 2 GB per image) slowed the whole host for 50 minutes:
+# the Lucky bot lost DNS to postgres and its music refills timed out.
+TRIVY_CPUS="${TRIVY_CPUS:-1}"
+# The whole audit peaked at 2.4 GB; 3g leaves headroom and swap is off (--memory-swap equals the
+# cap) so a hit turns into an OOM kill instead of host-wide swap I/O.
+TRIVY_MEMORY="${TRIVY_MEMORY:-3g}"
+# Lower CPU weight than the default 1024 of every other container.
+TRIVY_CPU_SHARES="${TRIVY_CPU_SHARES:-128}"
+# Pause between images so each `docker save` burst of disk writes settles.
+SCAN_PAUSE_SECONDS="${SCAN_PAUSE_SECONDS:-15}"
 
 die() { echo "host-security-audit: $*" >&2; exit 1; }
 
@@ -105,6 +117,8 @@ scan() {
   docker image inspect "$1" >/dev/null 2>&1 || docker pull -q "$1" >/dev/null 2>>"$errors" || return 1
   docker save -o "$tar" "$1" 2>>"$errors" || { rm -f "$tar"; return 1; }
   docker run --rm --network bridge \
+    --cpus "$TRIVY_CPUS" --memory "$TRIVY_MEMORY" --memory-swap "$TRIVY_MEMORY" \
+    --cpu-shares "$TRIVY_CPU_SHARES" \
     -v "$tar:/scan/image.tar:ro" \
     -v trivy-cache:/root/.cache/ \
     "$TRIVY_IMAGE" image --quiet --scanners vuln --severity HIGH,CRITICAL \
@@ -114,13 +128,30 @@ scan() {
   return $rc
 }
 
+# One retry: the first scan of a run can fail while the CVE database
+# downloads. No retry after a SIGKILL (exit 137, most likely the memory cap):
+# the same cap would kill it again.
+scan_with_retry() {
+  local out rc
+  out=$(scan "$1") && { printf '%s' "$out"; return 0; }
+  rc=$?
+  if [ "$rc" -eq 137 ]; then
+    echo "$2: trivy killed (137, likely OOM at $TRIVY_MEMORY)" >> "$errors"
+    return 1
+  fi
+  sleep "$SCAN_PAUSE_SECONDS"
+  scan "$1"
+}
+
+first_scan=1
 for pair in $IMAGE_PAIRS; do
+  [ "$first_scan" = 1 ] || sleep "$SCAN_PAUSE_SECONDS"
+  first_scan=0
   id="${pair%%|*}"
   img="${pair#*|}"
   [ -n "$img" ] || img="$id"
   label=${img//\"/}
-  # One retry: the first scan of a run can fail while the CVE database downloads.
-  if { json=$(scan "$id") || json=$(scan "$id"); } &&
+  if json=$(scan_with_retry "$id" "$img") &&
     counts=$(printf '%s' "$json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
