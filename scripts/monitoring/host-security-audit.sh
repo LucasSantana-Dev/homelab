@@ -38,9 +38,9 @@ METRIC_FILE="${TEXTFILE_DIR}/host-security-audit.prom"
 # `docker save` of 2 GB per image) slowed the whole host for 50 minutes:
 # the Lucky bot lost DNS to postgres and its music refills timed out.
 TRIVY_CPUS="${TRIVY_CPUS:-1}"
-# The scan itself peaked near 2 GB; swap is off (--memory-swap equals the
+# The whole audit peaked at 2.4 GB; 3g leaves headroom and swap is off (--memory-swap equals the
 # cap) so a hit turns into an OOM kill instead of host-wide swap I/O.
-TRIVY_MEMORY="${TRIVY_MEMORY:-2g}"
+TRIVY_MEMORY="${TRIVY_MEMORY:-3g}"
 # Lower CPU weight than the default 1024 of every other container.
 TRIVY_CPU_SHARES="${TRIVY_CPU_SHARES:-128}"
 # Pause between images so each `docker save` burst of disk writes settles.
