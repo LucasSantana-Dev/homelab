@@ -44,6 +44,7 @@ case "$1" in
     : > "$out"
     ;;
   run)
+    if [ -n "${FAKE_RUN_RC:-}" ]; then exit "$FAKE_RUN_RC"; fi
     echo '{"Results": [{"Vulnerabilities": [{"Severity":"HIGH"},{"Severity":"CRITICAL"}]}]}'
     ;;
   pull)
@@ -149,10 +150,11 @@ def test_trivy_is_capped(tmp_path):
     result, _, _, call_log = _run(tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     run_calls = _run_calls(call_log)
-    assert run_calls
+    # One Trivy run per image when the scan succeeds: no retry.
+    assert len(run_calls) == 2
     for call in run_calls:
         assert "--cpus 1 " in call
-        assert "--memory 1536m " in call
+        assert "--memory 3g --memory-swap 3g " in call
         assert "--cpu-shares 128 " in call
 
 
@@ -161,4 +163,24 @@ def test_trivy_limits_override(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     run_calls = _run_calls(call_log)
     assert run_calls
-    assert all("--cpus 0.5 " in c and "--memory 1g " in c for c in run_calls)
+    assert all(
+        "--cpus 0.5 " in c and "--memory 1g --memory-swap 1g " in c for c in run_calls
+    )
+
+
+def test_oom_kill_is_not_retried(tmp_path):
+    result, textfile_dir, report_dir, call_log = _run(tmp_path, {"FAKE_RUN_RC": "137"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    # Two images, one run each: no retry after exit 137.
+    assert len(_run_calls(call_log)) == 2
+    assert "likely OOM" in (report_dir / "trivy-errors.log").read_text()
+    assert (
+        'host_image_scan_ok{image="repo/a:latest"} 0'
+        in (textfile_dir / "host-security-audit.prom").read_text()
+    )
+
+
+def test_other_failures_are_retried(tmp_path):
+    result, _, _, call_log = _run(tmp_path, {"FAKE_RUN_RC": "1"})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(_run_calls(call_log)) == 4

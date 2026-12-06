@@ -38,7 +38,9 @@ METRIC_FILE="${TEXTFILE_DIR}/host-security-audit.prom"
 # `docker save` of 2 GB per image) slowed the whole host for 50 minutes:
 # the Lucky bot lost DNS to postgres and its music refills timed out.
 TRIVY_CPUS="${TRIVY_CPUS:-1}"
-TRIVY_MEMORY="${TRIVY_MEMORY:-1536m}"
+# The whole audit peaked at 2.4 GB; 3g leaves headroom and swap is off (--memory-swap equals the
+# cap) so a hit turns into an OOM kill instead of host-wide swap I/O.
+TRIVY_MEMORY="${TRIVY_MEMORY:-3g}"
 # Lower CPU weight than the default 1024 of every other container.
 TRIVY_CPU_SHARES="${TRIVY_CPU_SHARES:-128}"
 # Pause between images so each `docker save` burst of disk writes settles.
@@ -115,7 +117,7 @@ scan() {
   docker image inspect "$1" >/dev/null 2>&1 || docker pull -q "$1" >/dev/null 2>>"$errors" || return 1
   docker save -o "$tar" "$1" 2>>"$errors" || { rm -f "$tar"; return 1; }
   docker run --rm --network bridge \
-    --cpus "$TRIVY_CPUS" --memory "$TRIVY_MEMORY" \
+    --cpus "$TRIVY_CPUS" --memory "$TRIVY_MEMORY" --memory-swap "$TRIVY_MEMORY" \
     --cpu-shares "$TRIVY_CPU_SHARES" \
     -v "$tar:/scan/image.tar:ro" \
     -v trivy-cache:/root/.cache/ \
@@ -126,6 +128,21 @@ scan() {
   return $rc
 }
 
+# One retry: the first scan of a run can fail while the CVE database
+# downloads. No retry after a SIGKILL (exit 137, most likely the memory cap):
+# the same cap would kill it again.
+scan_with_retry() {
+  local out rc
+  out=$(scan "$1") && { printf '%s' "$out"; return 0; }
+  rc=$?
+  if [ "$rc" -eq 137 ]; then
+    echo "$2: trivy killed (137, likely OOM at $TRIVY_MEMORY)" >> "$errors"
+    return 1
+  fi
+  sleep "$SCAN_PAUSE_SECONDS"
+  scan "$1"
+}
+
 first_scan=1
 for pair in $IMAGE_PAIRS; do
   [ "$first_scan" = 1 ] || sleep "$SCAN_PAUSE_SECONDS"
@@ -134,8 +151,7 @@ for pair in $IMAGE_PAIRS; do
   img="${pair#*|}"
   [ -n "$img" ] || img="$id"
   label=${img//\"/}
-  # One retry: the first scan of a run can fail while the CVE database downloads.
-  if { json=$(scan "$id") || json=$(scan "$id"); } &&
+  if json=$(scan_with_retry "$id" "$img") &&
     counts=$(printf '%s' "$json" | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
