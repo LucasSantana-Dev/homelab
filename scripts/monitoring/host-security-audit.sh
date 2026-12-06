@@ -33,6 +33,16 @@ REPORT_DIR="${REPORT_DIR:-/var/log/homelab/security}"
 SCAN_TMP="${SCAN_TMP:-/var/tmp}"
 TRIVY_IMAGE="${TRIVY_IMAGE:-aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969}"
 METRIC_FILE="${TEXTFILE_DIR}/host-security-audit.prom"
+# Trivy runs in its own container, outside this unit's Nice/IOSchedulingClass,
+# so the scan is capped here. Uncapped, the 2026-12-06 run (2.4 GB peak, a
+# `docker save` of 2 GB per image) slowed the whole host for 50 minutes:
+# the Lucky bot lost DNS to postgres and its music refills timed out.
+TRIVY_CPUS="${TRIVY_CPUS:-1}"
+TRIVY_MEMORY="${TRIVY_MEMORY:-1536m}"
+# Lower CPU weight than the default 1024 of every other container.
+TRIVY_CPU_SHARES="${TRIVY_CPU_SHARES:-128}"
+# Pause between images so each `docker save` burst of disk writes settles.
+SCAN_PAUSE_SECONDS="${SCAN_PAUSE_SECONDS:-15}"
 
 die() { echo "host-security-audit: $*" >&2; exit 1; }
 
@@ -105,6 +115,8 @@ scan() {
   docker image inspect "$1" >/dev/null 2>&1 || docker pull -q "$1" >/dev/null 2>>"$errors" || return 1
   docker save -o "$tar" "$1" 2>>"$errors" || { rm -f "$tar"; return 1; }
   docker run --rm --network bridge \
+    --cpus "$TRIVY_CPUS" --memory "$TRIVY_MEMORY" \
+    --cpu-shares "$TRIVY_CPU_SHARES" \
     -v "$tar:/scan/image.tar:ro" \
     -v trivy-cache:/root/.cache/ \
     "$TRIVY_IMAGE" image --quiet --scanners vuln --severity HIGH,CRITICAL \
@@ -114,7 +126,10 @@ scan() {
   return $rc
 }
 
+first_scan=1
 for pair in $IMAGE_PAIRS; do
+  [ "$first_scan" = 1 ] || sleep "$SCAN_PAUSE_SECONDS"
+  first_scan=0
   id="${pair%%|*}"
   img="${pair#*|}"
   [ -n "$img" ] || img="$id"
