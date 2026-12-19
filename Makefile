@@ -89,6 +89,11 @@ forge-space-mcp-setup: ## Register Forge Space MCP client in Codex (requires FOR
 
 brain-mcp-up: ## Deploy the knowledge-brain MCP server (build context must be synced first)
 	@echo "🧠 Starting knowledge-brain MCP..."
+	@# graph.json is a single-file bind mount: if it is missing Docker creates a
+	@# DIRECTORY there and rsync can never place the file. Seed a valid empty graph
+	@# only when absent; sync-to-homelab.sh overwrites it with the real one.
+	@mkdir -p appdata/brain-mcp
+	@test -e appdata/brain-mcp/graph.json || printf '%s' '{"meta":{"nodes":0,"edges":0,"unresolved":0,"groups":{},"generated":"1970-01-01T00:00:00Z"},"nodes":[],"edges":[]}' > appdata/brain-mcp/graph.json
 	@docker compose --profile brain-mcp up -d --build brain-mcp
 	@echo "✅ brain-mcp started (readiness takes ~60s: make brain-mcp-status)"
 
