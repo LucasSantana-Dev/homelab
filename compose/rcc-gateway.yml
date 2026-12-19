@@ -37,9 +37,11 @@ services:
       RCC_CACHE_TTL: ${RCC_CACHE_TTL:-600}
       TZ: ${TIMEZONE:-UTC}
     ports:
-      # Caddy (host network) reverse-proxies to this local port. Never bind 0.0.0.0:
-      # the token check is the only thing between this port and the RCC repos.
-      - "${BIND_IP:-127.0.0.1}:8099:8099"
+      # Loopback only, deliberately NOT ${BIND_IP}: this is client (RCC) data and
+      # Caddy (host network) is the only ingress, so the raw port must never follow
+      # BIND_IP onto the Tailscale/LAN interface (CoJam pins loopback for the same
+      # reason). The token check is the only thing between this port and the repos.
+      - "127.0.0.1:8099:8099"
     networks:
       - frontend
     healthcheck:
