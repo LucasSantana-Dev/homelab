@@ -328,6 +328,24 @@ services:
     sensitive: true
     localhost_only: true
 
+  rcc-gateway:
+    name: "RCC Gateway MCP"
+    category: knowledge
+    container_name: rcc-gateway
+    port: 8099
+    internal_port: 8099
+    # /readyz: 200 only after the first pass over the RCC repos finished.
+    # health_mode is "none" while the gateway is not deployed: the aggregate sweep
+    # ignores opt-in profiles, so an http check on 8099 would fail permanently and
+    # drag the homelab health percentage down. The deploy PR flips this to "http".
+    health_endpoint: "/readyz"
+    health_mode: "none"
+    health_host: "127.0.0.1"
+    expected_statuses: [200]
+    description: "RCC repos MCP gateway over GitHub for claude.ai custom connectors (profile: rcc-gateway; compose/rcc-gateway.yml)"
+    sensitive: true
+    localhost_only: true
+
   # Automation Services
   homeassistant:
     name: "Home Assistant"

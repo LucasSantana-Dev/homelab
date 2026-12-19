@@ -14,6 +14,7 @@
         secret-gate secret-gate-history public-safety-gate public-release-checkpoint rewrite-history \
         forge-space-up forge-space-down forge-space-logs forge-space-status forge-space-mcp-setup \
         brain-mcp-up brain-mcp-down brain-mcp-logs brain-mcp-status \
+        rcc-gateway-up rcc-gateway-down rcc-gateway-logs rcc-gateway-status \
         sops-status sops-encrypt sops-decrypt sops-verify sops-edit
 
 # Default target
@@ -88,6 +89,11 @@ forge-space-mcp-setup: ## Register Forge Space MCP client in Codex (requires FOR
 
 brain-mcp-up: ## Deploy the knowledge-brain MCP server (build context must be synced first)
 	@echo "🧠 Starting knowledge-brain MCP..."
+	@# graph.json is a single-file bind mount: if it is missing Docker creates a
+	@# DIRECTORY there and rsync can never place the file. Seed a valid empty graph
+	@# only when absent; sync-to-homelab.sh overwrites it with the real one.
+	@mkdir -p appdata/brain-mcp
+	@test -e appdata/brain-mcp/graph.json || printf '%s' '{"meta":{"nodes":0,"edges":0,"unresolved":0,"groups":{},"generated":"1970-01-01T00:00:00Z"},"nodes":[],"edges":[]}' > appdata/brain-mcp/graph.json
 	@docker compose --profile brain-mcp up -d --build brain-mcp
 	@echo "✅ brain-mcp started (readiness takes ~60s: make brain-mcp-status)"
 
@@ -102,6 +108,23 @@ brain-mcp-logs: ## Tail knowledge-brain MCP logs
 brain-mcp-status: ## Show knowledge-brain MCP status and readiness
 	@docker compose --profile brain-mcp ps brain-mcp
 	@printf 'brain-mcp readyz: '; curl -fsS localhost:8098/readyz || echo 'unreachable'
+
+rcc-gateway-up: ## Deploy the RCC repos MCP gateway (build context must be synced first)
+	@echo "🛡️  Starting RCC gateway..."
+	@docker compose --profile rcc-gateway up -d --build rcc-gateway
+	@echo "✅ rcc-gateway started (make rcc-gateway-status)"
+
+rcc-gateway-down: ## Stop the RCC repos MCP gateway
+	@echo "🛑 Stopping RCC gateway..."
+	@docker compose --profile rcc-gateway stop rcc-gateway
+	@echo "✅ rcc-gateway stopped"
+
+rcc-gateway-logs: ## Tail RCC gateway logs
+	@docker compose --profile rcc-gateway logs -f --tail=100 rcc-gateway
+
+rcc-gateway-status: ## Show RCC gateway status and readiness
+	@docker compose --profile rcc-gateway ps rcc-gateway
+	@printf 'rcc-gateway readyz: '; curl -fsS localhost:8099/readyz || echo 'unreachable'
 
 status: ## Show status of all services
 	@echo "📊 Homelab Status"
