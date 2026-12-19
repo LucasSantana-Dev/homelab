@@ -45,6 +45,10 @@ services:
       # under <repo>/appdata (gitignored) and keep sync-to-homelab.sh's DEST in
       # sync with this path.
       - ../appdata/brain-mcp/knowledge.sqlite:/data/knowledge.sqlite:ro
+      # Note graph for /graph (rag-index#22). Single-file bind: rsync replaces the
+      # file by rename, so the container only sees a new one after a restart,
+      # which sync-to-homelab.sh always does. Missing file -> /graph.json is 404.
+      - ../appdata/brain-mcp/graph.json:/data/graph.json:ro
     ports:
       # Caddy (host network) reverse-proxies to this local port. Never bind 0.0.0.0:
       # the token check is the only thing between this port and the whole brain.
