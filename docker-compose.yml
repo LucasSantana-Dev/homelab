@@ -20,6 +20,7 @@
 #   - backup.yml:     Kopia (encrypted snapshot backups → S3-compatible offsite)
 #   - stats.yml:      GitHub Stats Extended (self-hosted README stats cards)
 #   - brain-mcp.yml:  Knowledge-brain MCP server (profile `brain-mcp`, opt-in)
+#   - rcc-gateway.yml: RCC repos MCP gateway over GitHub (profile `rcc-gateway`, opt-in)
 
 include:
   - path: compose/base.yml
@@ -31,6 +32,7 @@ include:
   - path: compose/cojam.yml
   - path: compose/stats.yml
   - path: compose/brain-mcp.yml
+  - path: compose/rcc-gateway.yml
   - path: compose/security.yml
   - path: compose/automation.yml
   - path: compose/auth.yml

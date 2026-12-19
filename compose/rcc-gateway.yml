@@ -1,0 +1,66 @@
+# rcc-gateway: remote MCP server over the RCC GitHub repos, for claude.ai custom
+# connectors (Settings > Connectors > Add custom connector).
+#
+# Read-only, no corpus on this host: the server pulls the repos listed in
+# rag-index/remote/rcc_repos.txt from GitHub into memory and refreshes when the
+# default branch moves. Secret-shaped files (.env, keys, sqlite) are never loaded.
+# This is client (RCC) data: use a token and a hostname SEPARATE from brain-mcp.
+#
+# Behind a `rcc-gateway` profile for the same reason as brain-mcp: the build
+# context lives outside the repo (synced by rag-index/remote/sync-to-homelab.sh
+# --code, shared with brain-mcp), so a missing source dir must not break
+# `make deploy` for the whole stack.
+#
+# Secrets required in .env (host-only, then `make sops-encrypt`):
+#   RCC_MCP_TOKEN=<openssl rand -hex 32>     (NOT the brain-mcp token)
+#   RCC_GITHUB_TOKEN=<fine-grained PAT, Contents: read-only, only the RCC repos>
+#   RCC_MCP_PUBLIC_URL=https://<rcc hostname>   (OAuth issuer; no default on purpose)
+services:
+  rcc-gateway:
+    profiles: ["rcc-gateway"]
+    build:
+      # Same synced tree as brain-mcp; the image is built from remote/Dockerfile.rcc.
+      context: ${BRAIN_MCP_SRC:-/home/luk-server/homelab/appdata/brain-mcp/src}
+      dockerfile: remote/Dockerfile.rcc
+    image: rcc-gateway:local
+    container_name: rcc-gateway
+    restart: unless-stopped
+    environment:
+      # `:-` and not `:?`: compose interpolates every included file before
+      # profiles apply, so `:?` would fail the WHOLE stack when unset. The app
+      # refuses to boot on a missing/short token or missing GitHub token or
+      # public URL, so only this container fails, loudly.
+      RCC_MCP_TOKEN: ${RCC_MCP_TOKEN:-}
+      RCC_GITHUB_TOKEN: ${RCC_GITHUB_TOKEN:-}
+      RCC_MCP_PUBLIC_URL: ${RCC_MCP_PUBLIC_URL:-}
+      RCC_MCP_ALLOWED_HOSTS: ${RCC_MCP_ALLOWED_HOSTS:-*}
+      RCC_CACHE_TTL: ${RCC_CACHE_TTL:-600}
+      TZ: ${TIMEZONE:-UTC}
+    ports:
+      # Caddy (host network) reverse-proxies to this local port. Never bind 0.0.0.0:
+      # the token check is the only thing between this port and the RCC repos.
+      - "${BIND_IP:-127.0.0.1}:8099:8099"
+    networks:
+      - frontend
+    healthcheck:
+      # /readyz is 200 only after the first pass over all repos finished (a repo
+      # that fails to load is logged and skipped, it does not keep this red).
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8099/readyz')\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          # 18 repos held as text plus an inverted index; cap with headroom.
+          memory: 1536M
+          cpus: '1.0'
+        reservations:
+          memory: 256M
+          cpus: '0.25'
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
