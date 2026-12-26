@@ -46,19 +46,35 @@ scrape_configs:
           source: container_name
           template: '{{ regexReplaceAll "-run-[0-9a-f]+$" .Value "" }}'
 
-      # Parse log levels (ERROR, WARN, INFO, DEBUG)
-      - regex:
-          expression: '.*(?P<level>ERROR|WARN|INFO|DEBUG|FATAL|CRITICAL).*'
-          source: output
+      # Match on the normalized container name before extracting severity.
+      - labels:
+          container_name:
+
+      # Lucky v2.121.0 emits [LEVEL] first, outside ANSI colours, in both
+      # pretty and JSON console output. Bot handover replicas use lucky-bot-N.
+      # Do not interpret words in a track title or subprocess output as levels.
+      - match:
+          selector: '{job="docker_logs",container_name=~"lucky-(bot(-[0-9]+)?|backend)"}'
+          stages:
+            - regex:
+                expression: '^\[(?P<level>ERROR|WARN|INFO|DEBUG)\] '
+                source: output
+
+      # Keep the existing parser for other containers, including untagged logs.
+      - match:
+          selector: '{job="docker_logs",container_name!~"lucky-(bot(-[0-9]+)?|backend)"}'
+          stages:
+            - regex:
+                expression: '.*(?P<level>ERROR|WARN|INFO|DEBUG|FATAL|CRITICAL).*'
+                source: output
 
       # Timestamp parsing
       - timestamp:
           format: RFC3339Nano
           source: time
 
-      # Apply labels
+      # Apply remaining labels
       - labels:
-          container_name:
           stream:
           level:
 
