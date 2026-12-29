@@ -169,6 +169,8 @@ groups:
       - alert: ObservatorioRCCHealthcheckFailed
         expr: |
           probe_success{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"} == 0
+          or probe_http_status_code{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"} != 200
+          or probe_http_redirects{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"} > 0
           or up{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"} == 0
           or absent_over_time(probe_success{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"}[1m])
         for: 2m
@@ -177,7 +179,7 @@ groups:
         annotations:
           summary: "Observatório RCC sem confirmação de saúde"
           description: "A sonda externa falha ou está sem amostra há dois minutos."
-          runbook: "Abra https://observatorio-rcc.fly.dev/healthz. Se responder 200, confira o alvo observatorio-rcc no Prometheus e o blackbox-exporter. Se falhar, confira fly status -a observatorio-rcc e os eventos e logs da máquina."
+          runbook: "Abra https://observatorio-rcc.fly.dev/healthz. Se responder 200, verifique se houve redirecionamento e confira o alvo observatorio-rcc no Prometheus. Se falhar, confira fly status -a observatorio-rcc e os eventos e logs da máquina."
 
       # Docker Container Restart Alerts
       - alert: ContainerRestarting
