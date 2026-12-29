@@ -1,0 +1,106 @@
+rule_files:
+  - ../alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  # A falha transitória não alerta. A falha contínua alerta e a volta do HTTP encerra o alerta.
+  - interval: 30s
+    input_series:
+      - series: &probe 'probe_success{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"}'
+        values: '1 0 1 0x11 1'
+      - series: &up 'up{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"}'
+        values: '1x15'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+      - eval_time: 3m30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: &firing
+          - exp_labels:
+              severity: warning
+              job: observatorio-rcc
+              instance: "https://observatorio-rcc.fly.dev/healthz"
+            exp_annotations:
+              summary: "Observatório RCC sem confirmação de saúde"
+              description: "A sonda externa falha ou está sem amostra há dois minutos."
+              runbook: "Abra https://observatorio-rcc.fly.dev/healthz. Se responder 200, verifique se houve redirecionamento e confira o alvo observatorio-rcc no Prometheus. Se falhar, confira fly status -a observatorio-rcc e os eventos e logs da máquina."
+      - eval_time: 7m30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ServiceDown
+        exp_alerts: []
+
+  # O exporter deixa de responder enquanto a última leitura do alvo ainda é saudável.
+  - interval: 30s
+    input_series:
+      - series: *probe
+        values: '1 _ _ _ _ _'
+      - series: *up
+        values: '1 0x4'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: *firing
+
+  # Exporter acessível, mas o alvo deixa de produzir amostras.
+  - interval: 30s
+    input_series:
+      - series: *probe
+        values: '1 _ _ _ _ _ _'
+      - series: *up
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 2m30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: *firing
+
+  # HTTP 204 é sucesso para o módulo http_2xx, mas o healthz deve responder 200.
+  - interval: 30s
+    input_series:
+      - series: *probe
+        values: '1x6'
+      - series: *up
+        values: '1x6'
+      - series: &codigo 'probe_http_status_code{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"}'
+        values: '200 204x4 200'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: *firing
+      - eval_time: 3m
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+
+  # O módulo segue redirects e expõe o status final da cadeia.
+  - interval: 30s
+    input_series:
+      - series: *probe
+        values: '1x6'
+      - series: *up
+        values: '1x6'
+      - series: *codigo
+        values: '200x6'
+      - series: 'probe_http_redirects{job="observatorio-rcc",instance="https://observatorio-rcc.fly.dev/healthz"}'
+        values: '0 1x4 0'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: *firing
+      - eval_time: 3m
+        alertname: ObservatorioRCCHealthcheckFailed
+        exp_alerts: []
